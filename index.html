@@ -143,6 +143,25 @@ map.on('click', async e => {
   if (from) link('Compare travel options and price estimates (Rome2Rio)', 'https://www.rome2rio.com/map/' + from + '/' + to);
   else box.append(document.createElement('br'), 'Tap "Show my location" first to compare prices.');
   const popup = L.popup().setLatLng(e.latlng).setContent(box).openOn(map);
+  if (from) {
+    const list = document.createElement('div');
+    list.textContent = 'Checking flight prices…';
+    box.append(list);
+    fetch('https://hikeagent-prices.darmos1215david.workers.dev/?from=' + from + '&to=' + to)
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(({offers}) => {
+        list.textContent = offers.length ? 'Cheapest recent one-way flights:' : 'No recent flight prices found for this trip.';
+        offers.forEach(o => {
+          const x = document.createElement('a');
+          x.href = o.link; x.target = '_blank'; x.rel = 'noopener';
+          x.style.display = 'block'; x.style.marginTop = '8px';
+          x.textContent = '€' + o.price + ' ' + o.from + ' to ' + o.to + ', ' + o.date + (o.stops ? ', stops: ' + o.stops : ', direct');
+          list.append(x);
+        });
+      })
+      .catch(() => { list.textContent = 'Flight prices are unavailable right now.'; })
+      .finally(() => popup.update());
+  }
   try {
     const q = '[out:json][timeout:15];way(around:' + Math.round(20 * 40075016 / 256 / 2 ** map.getZoom()) + ',' + to + ')[highway];rel(bw)[route=hiking];out tags 5;';
     const r = await fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q));
