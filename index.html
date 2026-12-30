@@ -123,13 +123,18 @@ document.getElementById('gpx').onchange = async ev => {
   lines.forEach(l => l.slice(1).forEach((p, i) => m += map.distance(l[i], p)));
   status.textContent = file.name + ': about ' + (m / 1000).toFixed(1) + ' km.';
 };
-function showTrail(e, name) {
+function showTrail(e, name, info) {
   const to = e.latlng.wrap().lat.toFixed(5) + ',' + e.latlng.wrap().lng.toFixed(5);
   const from = dot ? dot.getLatLng().lat.toFixed(5) + ',' + dot.getLatLng().lng.toFixed(5) : '';
   const box = document.createElement('div');
   const title = document.createElement('strong');
   title.textContent = name;
-  box.append(title);
+  const facts = document.createElement('div');
+  facts.textContent = info;
+  const close = document.createElement('button');
+  close.type = 'button'; close.textContent = 'Close route'; close.style.margin = '8px 0';
+  close.onclick = () => map.closePopup();
+  box.append(title, facts, close);
   const link = (text, href) => {
     const a = document.createElement('a');
     a.textContent = text; a.href = href; a.target = '_blank'; a.rel = 'noopener';
@@ -139,7 +144,13 @@ function showTrail(e, name) {
   link('Route by car or public transport (Google Maps)', 'https://www.google.com/maps/dir/?api=1&destination=' + to);
   if (from) link('Compare travel options and price estimates (Rome2Rio)', 'https://www.rome2rio.com/map/' + from + '/' + to);
   else box.append(document.createElement('br'), 'Tap "Show my location" first to compare prices.');
-  const popup = L.popup().setLatLng(e.latlng).setContent(box).openOn(map);
+  const popup = L.popup({closeOnClick: false, maxHeight: 240, autoPanPaddingTopLeft: [10, 160]}).setLatLng(e.latlng).setContent(box).openOn(map);
+  const line = drawn;
+  popup.on('remove', () => {
+    if (drawn !== line) return;
+    line.remove(); drawn = null;
+    map.setView(back.center, back.zoom, {animate: false});
+  });
   if (from) {
     const list = document.createElement('div');
     list.textContent = 'Checking flight prices…';
@@ -163,7 +174,7 @@ function showTrail(e, name) {
 document.getElementById('locate').click();
 const icons = L.layerGroup().addTo(map);
 const hiker = L.divIcon({className: '', html: '<div style="font-size:20px;width:32px;height:32px;line-height:32px;text-align:center;background:#fff;border:2px solid #2e7d32;border-radius:50%">🥾</div>', iconSize: [36, 36]});
-let drawn, timer, request = 0;
+let drawn, back, timer, request = 0;
 
 const startOf = lines => {
   const ends = new Map();
@@ -195,9 +206,13 @@ async function loadTrails() {
       const name = rel.tags?.name || rel.tags?.ref || 'Unnamed hiking route';
       L.marker(start, {icon: hiker, title: name}).addTo(icons).on('click', () => {
         if (drawn) drawn.remove();
+        else back = {center: map.getCenter(), zoom: map.getZoom()};
         drawn = L.polyline(lines, {color: '#ff5722', weight: 5}).addTo(map);
         map.fitBounds(drawn.getBounds(), {animate: false, padding: [40, 40]});
-        showTrail({latlng: start}, name);
+        let metres = 0;
+        lines.forEach(l => l.slice(1).forEach((pt, i) => metres += map.distance(l[i], pt)));
+        const km = metres / 1000;
+        showTrail({latlng: start}, name, 'About ' + km.toFixed(1) + ' km, roughly ' + (km < 4 ? Math.round(km * 15) + ' minutes' : (km / 4).toFixed(1) + ' hours') + ' of walking, without climbs or breaks.');
       });
     });
     status.textContent = count ? 'Tap a hiker icon to see the route. Zoom in further for more.' : 'No mapped hiking routes here.';
