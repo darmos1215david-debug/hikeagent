@@ -24,8 +24,7 @@ form{display:flex;gap:6px}
 body{position:relative}
 header{position:absolute;top:0;left:0;right:0;z-index:1000;background:transparent;pointer-events:none}
 header>*{pointer-events:auto}
-h1,header label{background:rgba(255,255,255,.7);color:#17302a;border-radius:8px;padding:4px 8px}
-header label{font-size:.85rem}
+h1{background:rgba(255,255,255,.7);color:#17302a;border-radius:8px;padding:4px 8px}
 #search{background:rgba(46,125,50,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 #search button,#locate{background:rgba(255,255,255,.7);border-color:transparent;color:#1b5e20;border-radius:999px}
 #search input::placeholder{color:#fff}
@@ -47,7 +46,6 @@ header label{font-size:.85rem}
   <h1>Trail Map</h1>
   <form id="search"><input id="q" aria-label="Search a place" placeholder="Mountain, town, park" required><button>Search</button></form>
   <button id="locate" type="button">Show my location</button>
-  <label>Open GPX route <input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/octet-stream"></label>
 </header>
 <div id="map"></div>
 <p id="status" role="status">Zoom in to see hiker icons. Tap one to see the route.</p>
@@ -106,22 +104,6 @@ document.getElementById('search').onsubmit = async ev => {
   } catch {
     status.textContent = 'Search failed. Check your connection and try again.';
   }
-};
-let route;
-document.getElementById('gpx').onchange = async ev => {
-  const file = ev.target.files[0];
-  if (!file) return;
-  const xml = new DOMParser().parseFromString(await file.text(), 'application/xml');
-  let lines = [...xml.querySelectorAll('trkseg')].map(s => [...s.querySelectorAll('trkpt')]);
-  if (!lines.length) lines = [[...xml.querySelectorAll('rtept')]];
-  lines = lines.map(l => l.map(p => L.latLng(+p.getAttribute('lat'), +p.getAttribute('lon')))).filter(l => l.length > 1);
-  if (!lines.length) { status.textContent = 'No route found in this file. Choose a GPX track or route.'; return; }
-  if (route) route.remove();
-  route = L.polyline(lines, {color: '#7b1fa2', weight: 5}).addTo(map);
-  map.fitBounds(route.getBounds());
-  let m = 0;
-  lines.forEach(l => l.slice(1).forEach((p, i) => m += map.distance(l[i], p)));
-  status.textContent = file.name + ': about ' + (m / 1000).toFixed(1) + ' km.';
 };
 function showTrail(e, name, info) {
   const to = e.latlng.wrap().lat.toFixed(5) + ',' + e.latlng.wrap().lng.toFixed(5);
