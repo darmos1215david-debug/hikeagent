@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trail Map: hiking and mountain trails worldwide</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f3f6f4;--ink:#17302a;--accent:#c4281c;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#14211d;--ink:#e6efea;--accent:#e0503f}}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:16px system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}
+h1{font-size:1.15rem;margin:0 auto 0 0;border-left:6px solid var(--accent);padding-left:8px}
+input,button{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid var(--ink);background:var(--bg);color:var(--ink)}
+button{background:var(--accent);border-color:var(--accent);color:#fff;cursor:pointer}
+form{display:flex;gap:6px}
+#map{flex:1}
+#status{margin:0;padding:6px 12px calc(6px + env(safe-area-inset-bottom));font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>Trail Map</h1>
+  <form id="search"><input id="q" aria-label="Search a place" placeholder="Mountain, town, park" required><button>Search</button></form>
+  <button id="locate" type="button">Show my location</button>
+</header>
+<div id="map"></div>
+<p id="status" role="status">Coloured lines are marked hiking routes. Zoom in to see paths.</p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const map = L.map('map').setView([47, 15], 5);
+const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+  maxZoom: 17,
+  attribution: 'Map data © OpenStreetMap contributors, SRTM | Style © OpenTopoMap (CC-BY-SA)'
+}).addTo(map);
+const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '© OpenStreetMap contributors'
+});
+const trails = L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', {
+  maxZoom: 18, attribution: 'Trails © waymarkedtrails.org (CC-BY-SA)'
+}).addTo(map);
+L.control.layers({Terrain: topo, Streets: street}, {'Hiking routes': trails}).addTo(map);
+L.control.scale().addTo(map);
+
+const status = document.getElementById('status');
+let dot, ring, watching = false, first = true;
+
+document.getElementById('locate').onclick = () => {
+  if (watching) { if (dot) map.setView(dot.getLatLng(), 15); return; }
+  watching = true; first = true;
+  status.textContent = 'Finding your location…';
+  map.locate({watch: true, enableHighAccuracy: true});
+};
+map.on('locationfound', e => {
+  if (!dot) {
+    ring = L.circle(e.latlng, {radius: e.accuracy, weight: 1}).addTo(map);
+    dot = L.circleMarker(e.latlng, {radius: 8, color: '#fff', fillColor: '#1565c0', fillOpacity: 1}).addTo(map);
+  }
+  dot.setLatLng(e.latlng);
+  ring.setLatLng(e.latlng).setRadius(e.accuracy);
+  if (first) { map.setView(e.latlng, 14); first = false; }
+  status.textContent = 'Your location, accurate to about ' + Math.round(e.accuracy) + ' m.';
+});
+map.on('locationerror', () => {
+  map.stopLocate(); watching = false;
+  status.textContent = 'Location unavailable. Allow location access and open the site over https.';
+});
+
+document.getElementById('search').onsubmit = async ev => {
+  ev.preventDefault();
+  status.textContent = 'Searching…';
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(document.getElementById('q').value));
+    if (!r.ok) throw new Error();
+    const [hit] = await r.json();
+    if (!hit) { status.textContent = 'No place found. Try another name.'; return; }
+    map.setView([+hit.lat, +hit.lon], 13);
+    status.textContent = hit.display_name;
+  } catch {
+    status.textContent = 'Search failed. Check your connection and try again.';
+  }
+};
+</script>
+</body>
+</html>
