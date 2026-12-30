@@ -50,7 +50,7 @@ header label{font-size:.85rem}
   <label>Open GPX route <input id="gpx" type="file" accept=".gpx,application/gpx+xml,application/octet-stream"></label>
 </header>
 <div id="map"></div>
-<p id="status" role="status">Coloured lines are marked hiking routes. Zoom in to see paths.</p>
+<p id="status" role="status">Zoom in to see hiker icons. Tap one to see the route.</p>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -62,14 +62,11 @@ const topo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
 const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '© OpenStreetMap contributors'
 });
-const trails = L.tileLayer('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', {
-  maxZoom: 18, attribution: 'Trails © waymarkedtrails.org (CC-BY-SA)'
-}).addTo(map);
 topo.remove();
 const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
   maxZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics'
 }).addTo(map);
-L.control.layers({Satellite: satellite, Terrain: topo, Streets: street}, {'Hiking routes': trails}).addTo(map);
+L.control.layers({Satellite: satellite, Terrain: topo, Streets: street}).addTo(map);
 L.control.scale().addTo(map);
 
 const status = document.getElementById('status');
@@ -126,12 +123,12 @@ document.getElementById('gpx').onchange = async ev => {
   lines.forEach(l => l.slice(1).forEach((p, i) => m += map.distance(l[i], p)));
   status.textContent = file.name + ': about ' + (m / 1000).toFixed(1) + ' km.';
 };
-map.on('click', async e => {
+function showTrail(e, name) {
   const to = e.latlng.wrap().lat.toFixed(5) + ',' + e.latlng.wrap().lng.toFixed(5);
   const from = dot ? dot.getLatLng().lat.toFixed(5) + ',' + dot.getLatLng().lng.toFixed(5) : '';
   const box = document.createElement('div');
   const title = document.createElement('strong');
-  title.textContent = 'Looking for a trail…';
+  title.textContent = name;
   box.append(title);
   const link = (text, href) => {
     const a = document.createElement('a');
@@ -162,18 +159,53 @@ map.on('click', async e => {
       .catch(() => { list.textContent = 'Flight prices are unavailable right now.'; })
       .finally(() => popup.update());
   }
+}
+document.getElementById('locate').click();
+const icons = L.layerGroup().addTo(map);
+const hiker = L.divIcon({className: '', html: '<div style="font-size:20px;width:32px;height:32px;line-height:32px;text-align:center;background:#fff;border:2px solid #2e7d32;border-radius:50%">🥾</div>', iconSize: [36, 36]});
+let drawn, timer, request = 0;
+
+const startOf = lines => {
+  const ends = new Map();
+  lines.forEach(l => [l[0], l[l.length - 1]].forEach(p => {
+    const k = p.join();
+    ends.set(k, {p, n: (ends.get(k)?.n || 0) + 1});
+  }));
+  return ([...ends.values()].find(x => x.n === 1) || {p: lines[0][0]}).p;
+};
+
+async function loadTrails() {
+  const id = ++request;
+  if (map.getZoom() < 11) { icons.clearLayers(); status.textContent = 'Zoom in to see hiking routes.'; return; }
+  status.textContent = 'Loading hiking routes…';
+  const b = map.getBounds();
+  const q = '[out:json][timeout:25];rel[route=hiking](' + [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].join() + ');out geom 30;';
   try {
-    const q = '[out:json][timeout:15];way(around:' + Math.round(20 * 40075016 / 256 / 2 ** map.getZoom()) + ',' + to + ')[highway];rel(bw)[route=hiking];out tags 5;';
     const r = await fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q));
     if (!r.ok) throw new Error();
-    const names = (await r.json()).elements.map(x => x.tags.name || x.tags.ref).filter(Boolean);
-    title.textContent = names.length ? names.join(', ') : 'No named hiking route at this spot';
+    const {elements} = await r.json();
+    if (id !== request) return;
+    icons.clearLayers();
+    let count = 0;
+    elements.forEach(rel => {
+      const lines = (rel.members || []).filter(m => m.type === 'way' && m.geometry).map(m => m.geometry.filter(Boolean).map(g => [g.lat, g.lon])).filter(l => l.length > 1);
+      if (!lines.length) return;
+      count++;
+      const start = L.latLng(startOf(lines));
+      const name = rel.tags?.name || rel.tags?.ref || 'Unnamed hiking route';
+      L.marker(start, {icon: hiker, title: name}).addTo(icons).on('click', () => {
+        if (drawn) drawn.remove();
+        drawn = L.polyline(lines, {color: '#ff5722', weight: 5}).addTo(map);
+        map.fitBounds(drawn.getBounds(), {animate: false, padding: [40, 40]});
+        showTrail({latlng: start}, name);
+      });
+    });
+    status.textContent = count ? 'Tap a hiker icon to see the route. Zoom in further for more.' : 'No mapped hiking routes here.';
   } catch {
-    title.textContent = 'Trail name unavailable right now';
+    if (id === request) status.textContent = 'Could not load routes. Move the map to try again.';
   }
-  popup.update();
-});
-document.getElementById('locate').click();
+}
+map.on('moveend', () => { clearTimeout(timer); timer = setTimeout(loadTrails, 800); });
 </script>
 </body>
 </html>
